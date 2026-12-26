@@ -85,14 +85,13 @@ fn paint_icon(painter: &egui::Painter, rect: egui::Rect, success: bool, color: C
     }
 }
 
-/// Opens the exported folder, or the folder holding the exported file.
+/// Shows the exported file or folder selected in the system's file manager,
+/// or just opens the folder holding it if there is no way to select it.
 fn show_in_folder(path: &Path) {
-    let folder = if path.is_dir() {
-        Some(path)
-    } else {
-        path.parent()
-    };
-    if let Some(folder) = folder {
+    if opener::reveal(path).is_ok() {
+        return;
+    }
+    if let Some(folder) = path.parent() {
         // Failing to launch a file manager doesn't affect the export itself.
         let _ = opener::open(folder);
     }
