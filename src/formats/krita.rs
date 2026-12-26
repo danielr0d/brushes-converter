@@ -548,10 +548,13 @@ fn unique_stem(name: &str, index: usize, used: &mut HashSet<String>) -> String {
     candidate
 }
 
+/// Keeps Latin-1 characters only: the stem is repeated as plain text in the
+/// preset, inside a PNG chunk limited to them. The brush's real name is kept
+/// in the preset's own `name`, where any character can be escaped.
 fn sanitize(name: &str) -> String {
     let cleaned: String = name
         .chars()
-        .map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | ' ') { c } else { '_' })
+        .map(|c| if (c.is_alphanumeric() && c <= '\u{ff}') || matches!(c, '-' | '_' | ' ') { c } else { '_' })
         .collect();
     let trimmed = cleaned.trim();
     if trimmed.is_empty() { "brush".to_string() } else { trimmed.to_string() }
@@ -637,6 +640,16 @@ mod tests {
         let xml = preset_xml(&b, "stem.png", "deadbeef");
         assert!(xml.is_ascii());
         assert!(xml.contains("name=\"caf&#xE9;\""));
+    }
+
+    #[test]
+    fn exports_names_outside_latin1() {
+        let brush_set = BrushSet::new(vec![brush("測試"), brush("🔸 Rain")]);
+        let imported = import(&export_bytes(&brush_set).unwrap()).unwrap();
+        let mut names: Vec<_> = imported.brushes.iter().map(|b| b.name.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["測試", "🔸 Rain"]);
+        assert!(imported.brushes.iter().all(|b| b.tip.width == 4));
     }
 
     #[test]
