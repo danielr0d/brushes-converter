@@ -6,6 +6,7 @@ mod views;
 
 pub use theme::apply_style;
 
+use crate::error::ConverterError;
 use crate::formats::{self, Format};
 use crate::schema::BrushSet;
 use eframe::egui;
@@ -21,6 +22,12 @@ struct Source {
     format: Option<Format>,
 }
 
+/// Outcome of the last action, shown until dismissed or replaced.
+enum Notice {
+    Exported { count: usize, path: PathBuf },
+    Error(String),
+}
+
 pub struct App {
     brush_set: Option<BrushSet>,
     source: Option<Source>,
@@ -28,8 +35,7 @@ pub struct App {
     selected: Vec<bool>,
     /// Index of the brush shown in the details panel.
     focused: usize,
-    status: String,
-    error: Option<String>,
+    notice: Option<Notice>,
     export_format: ExportFormat,
 }
 
@@ -41,8 +47,7 @@ impl Default for App {
             textures: Vec::new(),
             selected: Vec::new(),
             focused: 0,
-            status: "Drop a brush file here, or click \"Open file…\"".to_string(),
-            error: None,
+            notice: None,
             export_format: ExportFormat::Abr,
         }
     }
@@ -55,8 +60,18 @@ fn display_name(path: &Path) -> String {
         .into_owned()
 }
 
+fn import_error_message(path: &Path, err: &ConverterError) -> String {
+    let name = display_name(path);
+    match err {
+        ConverterError::UnknownFormat(_) => {
+            format!("Can’t read “{name}” — it isn’t a brush file I know.")
+        }
+        err => format!("Can’t read “{name}” — {err}"),
+    }
+}
+
 impl App {
-    pub(super) fn load(&mut self, ctx: &egui::Context, path: PathBuf, bytes: Vec<u8>) {
+    fn load(&mut self, ctx: &egui::Context, path: PathBuf, bytes: Vec<u8>) {
         match formats::import_auto(&path, &bytes) {
             Ok(brush_set) => {
                 self.textures = brush_set
@@ -71,41 +86,45 @@ impl App {
                         )
                     })
                     .collect();
-                self.status = format!(
-                    "Loaded {} brush(es) from {}",
-                    brush_set.brushes.len(),
-                    path.display()
-                );
                 self.source = Some(Source {
                     file_name: display_name(&path),
                     format: formats::detect(&path),
                 });
                 self.selected = vec![true; brush_set.brushes.len()];
                 self.focused = 0;
-                self.error = None;
+                self.notice = None;
                 self.brush_set = Some(brush_set);
             }
+            Err(err) => self.notice = Some(Notice::Error(import_error_message(&path, &err))),
+        }
+    }
+
+    fn read_and_load(&mut self, ctx: &egui::Context, path: PathBuf) {
+        // Unsupported files are turned away by name, before reading them.
+        if formats::detect(&path).is_none() {
+            let err = ConverterError::UnknownFormat(path.display().to_string());
+            self.notice = Some(Notice::Error(import_error_message(&path, &err)));
+            return;
+        }
+        match std::fs::read(&path) {
+            Ok(bytes) => self.load(ctx, path, bytes),
             Err(err) => {
-                self.error = Some(err.to_string());
+                self.notice = Some(Notice::Error(import_error_message(&path, &err.into())))
             }
         }
     }
 
-    pub(super) fn open_file_dialog(&mut self, ctx: &egui::Context) {
-        let Some(path) = rfd::FileDialog::new()
+    fn open_file_dialog(&mut self, ctx: &egui::Context) {
+        let picked = rfd::FileDialog::new()
             .set_title("Open brush file")
             .add_filter(
                 "Brush files",
                 &["brush", "brushset", "abr", "sut", "kpp", "bundle"],
             )
             .add_filter("All files", &["*"])
-            .pick_file()
-        else {
-            return;
-        };
-        match std::fs::read(&path) {
-            Ok(bytes) => self.load(ctx, path, bytes),
-            Err(err) => self.error = Some(err.to_string()),
+            .pick_file();
+        if let Some(path) = picked {
+            self.read_and_load(ctx, path);
         }
     }
 }
@@ -115,10 +134,7 @@ impl eframe::App for App {
         let dropped = ctx.input(|i| i.raw.dropped_files.clone());
         if let Some(file) = dropped.first() {
             if let Some(path) = file.path.clone() {
-                match std::fs::read(&path) {
-                    Ok(bytes) => self.load(ctx, path, bytes),
-                    Err(err) => self.error = Some(err.to_string()),
-                }
+                self.read_and_load(ctx, path);
             } else if let Some(bytes) = &file.bytes {
                 self.load(ctx, PathBuf::from(&file.name), bytes.to_vec());
             }
@@ -131,5 +147,23 @@ impl eframe::App for App {
             self.status_footer(ctx);
         }
         self.content(ctx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unsupported_files_get_a_friendly_message() {
+        let mut app = App::default();
+        app.read_and_load(&egui::Context::default(), PathBuf::from("/tmp/notes.pdf"));
+        let Some(Notice::Error(message)) = &app.notice else {
+            panic!("expected an error notice");
+        };
+        assert_eq!(
+            message,
+            "Can’t read “notes.pdf” — it isn’t a brush file I know."
+        );
     }
 }

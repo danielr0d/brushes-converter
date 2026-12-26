@@ -1,4 +1,4 @@
-use super::App;
+use super::{App, Notice};
 use crate::error::Result;
 use crate::formats::{abr, folder, krita, procreate};
 use crate::schema::BrushSet;
@@ -102,12 +102,12 @@ impl App {
         let Some(brush_set) = self.build_export_set() else {
             return;
         };
-        match self.export_format.write(&brush_set, path) {
-            Ok(()) => {
-                self.status = format!("Exported to {}", path.display());
-                self.error = None;
-            }
-            Err(err) => self.error = Some(err.to_string()),
-        }
+        self.notice = Some(match self.export_format.write(&brush_set, path) {
+            Ok(()) => Notice::Exported {
+                count: brush_set.brushes.len(),
+                path: path.to_path_buf(),
+            },
+            Err(err) => Notice::Error(format!("Couldn’t export — {err}")),
+        });
     }
 }
