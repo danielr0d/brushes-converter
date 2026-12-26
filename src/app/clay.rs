@@ -173,7 +173,9 @@ pub fn one_line(
     color: Color32,
     max_width: f32,
 ) -> Arc<egui::Galley> {
-    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    // The invisible "draw as emoji" mark has no glyph and would show as a box.
+    let text = text.replace('\u{fe0f}', "");
+    let mut job = egui::text::LayoutJob::simple_singleline(text, font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(max_width);
     painter.layout_job(job)
 }

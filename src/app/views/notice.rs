@@ -1,8 +1,11 @@
-use crate::app::clay::{clay_button, dismiss_button, one_line, paint_clay, Clay, CREAM, GREEN};
+use crate::app::clay::{clay_button, dismiss_button, paint_clay, Clay, CREAM, GREEN};
 use crate::app::theme::{self, bold};
 use crate::app::{App, Notice};
 use eframe::egui::{self, vec2, Align, Color32, Layout, Sense, Shape, Stroke};
 use std::path::Path;
+
+/// Longer messages are cut here; hovering shows them in full.
+const MAX_ROWS: usize = 4;
 
 impl App {
     /// The outcome of the last action, if it hasn't been dismissed.
@@ -10,16 +13,31 @@ impl App {
         let Some(notice) = &self.notice else {
             return;
         };
+        let mut exported_to = None;
         let (message, fill, lip, color) = match notice {
-            Notice::Exported { count, path } => (
-                format!(
-                    "Saved {count} {} to {}",
-                    if *count == 1 { "brush" } else { "brushes" },
-                    path.display()
-                ),
-                theme::COLOR_SUCCESS_BG,
-                Color32::from_rgb(0xB4, 0xD3, 0x9E),
-                theme::COLOR_SUCCESS_TEXT,
+            Notice::Exported { count, path, without_texture } => {
+                exported_to = Some(path.clone());
+                let brushes = |n: usize| if n == 1 { "brush" } else { "brushes" };
+                let mut message =
+                    format!("Saved {count} {} to {}", brushes(*count), path.display());
+                if *without_texture > 0 {
+                    message += &format!(
+                        "\n{without_texture} {} lost their texture: this format can’t carry it yet.",
+                        brushes(*without_texture)
+                    );
+                }
+                (
+                    message,
+                    theme::COLOR_SUCCESS_BG,
+                    Color32::from_rgb(0xB4, 0xD3, 0x9E),
+                    theme::COLOR_SUCCESS_TEXT,
+                )
+            }
+            Notice::Warning(message) => (
+                message.clone(),
+                theme::COLOR_WARNING_BG,
+                Color32::from_rgb(0xE2, 0xC5, 0x66),
+                theme::COLOR_WARNING_TEXT,
             ),
             Notice::Error(message) => (
                 message.clone(),
@@ -28,12 +46,20 @@ impl App {
                 theme::COLOR_ERROR_TEXT,
             ),
         };
-        let exported_to = match notice {
-            Notice::Exported { path, .. } => Some(path.clone()),
-            Notice::Error(_) => None,
-        };
 
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
+        // Room for the icon, the buttons and the margins around the text.
+        let reserved = if exported_to.is_some() { 226.0 } else { 104.0 };
+        let mut job = egui::text::LayoutJob::simple(
+            message.clone(),
+            bold(13.0),
+            color,
+            (ui.available_width() - reserved).max(80.0),
+        );
+        job.wrap.max_rows = MAX_ROWS;
+        let text = ui.painter().layout_job(job);
+
+        let height = (text.size().y + 22.0).max(48.0);
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
         let body = rect.shrink2(vec2(4.0, 2.0));
         let clay = Clay {
             top: Color32::WHITE,
@@ -59,9 +85,7 @@ impl App {
                         }
                     }
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        let width = ui.available_width();
-                        let galley = one_line(ui.painter(), &message, bold(13.0), color, width);
-                        ui.label(galley).on_hover_text(&message);
+                        ui.label(text).on_hover_text(&message);
                     });
                 });
             });

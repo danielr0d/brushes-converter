@@ -24,7 +24,14 @@ struct Source {
 
 /// Outcome of the last action, shown until dismissed or replaced.
 enum Notice {
-    Exported { count: usize, path: PathBuf },
+    Exported {
+        count: usize,
+        path: PathBuf,
+        /// How many brushes had a texture the format can't carry yet.
+        without_texture: usize,
+    },
+    /// The file loaded, but not everything in it could be kept as is.
+    Warning(String),
     Error(String),
 }
 
@@ -92,7 +99,8 @@ impl App {
                 });
                 self.selected = vec![true; brush_set.brushes.len()];
                 self.focused = 0;
-                self.notice = None;
+                self.notice = (!brush_set.warnings.is_empty())
+                    .then(|| Notice::Warning(brush_set.warnings.join(" ")));
                 self.brush_set = Some(brush_set);
             }
             Err(err) => self.notice = Some(Notice::Error(import_error_message(&path, &err))),

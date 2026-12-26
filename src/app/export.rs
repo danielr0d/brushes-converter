@@ -30,6 +30,11 @@ impl ExportFormat {
         }
     }
 
+    /// Whether exported brushes keep their secondary texture image.
+    fn keeps_texture(self) -> bool {
+        matches!(self, ExportFormat::Brushset | ExportFormat::Folder)
+    }
+
     /// File extension, or `None` when the export target is a directory.
     pub fn extension(self) -> Option<&'static str> {
         match self {
@@ -106,6 +111,11 @@ impl App {
             Ok(()) => Notice::Exported {
                 count: brush_set.brushes.len(),
                 path: path.to_path_buf(),
+                without_texture: if self.export_format.keeps_texture() {
+                    0
+                } else {
+                    brush_set.brushes.iter().filter(|b| b.grain.is_some()).count()
+                },
             },
             Err(err) => Notice::Error(format!("Couldn’t export — {err}")),
         });
