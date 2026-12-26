@@ -124,6 +124,8 @@ impl eframe::App for App {
         self.header(ctx);
         if self.brush_set.is_some() {
             self.export_bar(ctx);
+        } else {
+            self.status_footer(ctx);
         }
         self.content(ctx);
     }
