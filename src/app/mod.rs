@@ -27,6 +27,8 @@ pub struct App {
     source: Option<Source>,
     textures: Vec<egui::TextureHandle>,
     selected: Vec<bool>,
+    /// Index of the brush shown in the details panel.
+    focused: usize,
     status: String,
     error: Option<String>,
     export_format: ExportFormat,
@@ -39,6 +41,7 @@ impl Default for App {
             source: None,
             textures: Vec::new(),
             selected: Vec::new(),
+            focused: 0,
             status: "Drop a brush file here, or click \"Open file…\"".to_string(),
             error: None,
             export_format: ExportFormat::Abr,
@@ -79,6 +82,7 @@ impl App {
                     format: formats::detect(&path),
                 });
                 self.selected = vec![true; brush_set.brushes.len()];
+                self.focused = 0;
                 self.error = None;
                 self.brush_set = Some(brush_set);
             }

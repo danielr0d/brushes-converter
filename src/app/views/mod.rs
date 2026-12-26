@@ -1,9 +1,10 @@
 mod empty;
+mod grid;
 mod header;
 
 use crate::app::export::ExportFormat;
 use crate::app::theme::{COLOR_ERROR_BG, COLOR_MUTED_TEXT, COLOR_SURFACE};
-use crate::app::widgets::{bar_frame, card_frame};
+use crate::app::widgets::bar_frame;
 use crate::app::{decor, App};
 use eframe::egui::{self, vec2, Rect};
 
@@ -86,37 +87,6 @@ impl App {
                 .inner_margin(egui::Margin::symmetric(12.0, 8.0))
                 .show(ui, |ui| {
                     ui.colored_label(COLOR_MUTED_TEXT, &self.status);
-                });
-        }
-    }
-
-    fn grid(&mut self, ui: &mut egui::Ui) {
-        if let Some(brush_set) = &self.brush_set {
-            let textures = &self.textures;
-            let selected = &mut self.selected;
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        for (i, (brush, texture)) in
-                            brush_set.brushes.iter().zip(textures).enumerate()
-                        {
-                            card_frame().show(ui, |ui| {
-                                ui.set_width(100.0);
-                                ui.vertical(|ui| {
-                                    ui.horizontal(|ui| {
-                                        ui.checkbox(&mut selected[i], "");
-                                    });
-                                    ui.add(
-                                        egui::Image::new(texture)
-                                            .fit_to_exact_size(egui::vec2(72.0, 72.0)),
-                                    );
-                                    ui.add_space(4.0);
-                                    ui.label(&brush.name);
-                                });
-                            });
-                        }
-                    });
                 });
         }
     }
