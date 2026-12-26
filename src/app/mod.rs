@@ -1,3 +1,5 @@
+mod clay;
+mod decor;
 mod export;
 mod theme;
 mod views;

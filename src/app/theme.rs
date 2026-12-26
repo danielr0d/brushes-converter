@@ -1,13 +1,47 @@
 use eframe::egui;
 
-pub const COLOR_BG: egui::Color32 = egui::Color32::from_rgb(0xA9, 0xD8, 0xF0);
-pub const COLOR_SURFACE: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xF8, 0xEC);
-pub const COLOR_SURFACE_BORDER: egui::Color32 = egui::Color32::from_rgb(0xE2, 0xCF, 0xAE);
-pub const COLOR_ACCENT: egui::Color32 = egui::Color32::from_rgb(0x5A, 0xA6, 0xD6);
-pub const COLOR_MUTED_TEXT: egui::Color32 = egui::Color32::from_rgb(0x6E, 0x5F, 0x51);
-pub const COLOR_INK: egui::Color32 = egui::Color32::from_rgb(0x4B, 0x3F, 0x36);
-pub const COLOR_ERROR_TEXT: egui::Color32 = egui::Color32::from_rgb(0x7A, 0x2C, 0x36);
-pub const COLOR_ERROR_BG: egui::Color32 = egui::Color32::from_rgb(0xFD, 0xE6, 0xE6);
+const fn rgb(hex: u32) -> egui::Color32 {
+    egui::Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+}
+
+pub const COLOR_BG: egui::Color32 = rgb(0x93CEF2);
+pub const COLOR_BG_BOTTOM: egui::Color32 = rgb(0xD6F0FF);
+pub const COLOR_HEADER: egui::Color32 = rgb(0xD3ECF8);
+pub const COLOR_BAR: egui::Color32 = rgb(0xF4A259);
+pub const COLOR_BAR_TOP: egui::Color32 = rgb(0xFBC389);
+pub const COLOR_ON_BAR: egui::Color32 = rgb(0x4A2A0E);
+pub const COLOR_SURFACE: egui::Color32 = rgb(0xFFF8EC);
+pub const COLOR_SURFACE_BORDER: egui::Color32 = rgb(0xD9C29A);
+/// Recessed areas inside a cream surface.
+pub const COLOR_WELL: egui::Color32 = rgb(0xF3E9D6);
+pub const COLOR_INK: egui::Color32 = rgb(0x4B3F36);
+pub const COLOR_MUTED_TEXT: egui::Color32 = rgb(0x6E5F51);
+pub const COLOR_TITLE: egui::Color32 = rgb(0x2F5D7C);
+pub const COLOR_ACCENT: egui::Color32 = rgb(0x5AA6D6);
+pub const COLOR_ON_BLUE: egui::Color32 = rgb(0x0F2B40);
+pub const COLOR_ON_PINK: egui::Color32 = rgb(0x4B2330);
+pub const COLOR_ON_DISABLED: egui::Color32 = rgb(0x5A4C3F);
+pub const COLOR_ERROR_BG: egui::Color32 = rgb(0xFDE6E6);
+pub const COLOR_ERROR_TEXT: egui::Color32 = rgb(0x7A2C36);
+pub const COLOR_SUCCESS_BG: egui::Color32 = rgb(0xE4F4D8);
+pub const COLOR_SUCCESS_TEXT: egui::Color32 = rgb(0x2E5520);
+pub const COLOR_PETAL: egui::Color32 = rgb(0xF7A8BC);
+pub const COLOR_POLLEN: egui::Color32 = rgb(0xF7C948);
+pub const COLOR_CLOUD_LIP: egui::Color32 = rgb(0xA7D2EA);
+/// Translucent white that blends evenly; `Color32::from_white_alpha`
+/// converts through linear space and comes out nearly opaque.
+pub const fn white(alpha: u8) -> egui::Color32 {
+    egui::Color32::from_rgba_premultiplied(alpha, alpha, alpha, alpha)
+}
+
+/// Translucent blue used under raised surfaces.
+pub const SHADOW: egui::Color32 = egui::Color32::from_rgba_premultiplied(8, 17, 22, 46);
+
+/// Chip fills and text colors, as (fill, text).
+pub const CHIP_PINK: (egui::Color32, egui::Color32) = (rgb(0xFCDDE5), rgb(0x8A3A4E));
+pub const CHIP_BLUE: (egui::Color32, egui::Color32) = (rgb(0xD6EAF8), rgb(0x2A5675));
+pub const CHIP_PURPLE: (egui::Color32, egui::Color32) = (rgb(0xE6DDF6), rgb(0x563F86));
+pub const CHIP_YELLOW: (egui::Color32, egui::Color32) = (rgb(0xFBEFC4), rgb(0x6E5512));
 
 /// Heavier weight of the body font, for buttons, chips and values.
 pub fn bold(size: f32) -> egui::FontId {
@@ -20,7 +54,7 @@ pub fn display(size: f32) -> egui::FontId {
 }
 
 /// Registers the bundled fonts, keeping egui's own as fallback for glyphs
-/// they lack (such as "→").
+/// they lack (such as "➡").
 fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     let fallback = fonts.families[&egui::FontFamily::Proportional].clone();

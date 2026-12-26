@@ -1,6 +1,8 @@
+use super::clay::{clay_button, PINK};
 use super::export::ExportFormat;
 use super::theme::{
-    COLOR_ACCENT, COLOR_BG, COLOR_ERROR_BG, COLOR_MUTED_TEXT, COLOR_SURFACE, COLOR_SURFACE_BORDER,
+    COLOR_ACCENT, COLOR_BG, COLOR_ERROR_BG, COLOR_MUTED_TEXT, COLOR_ON_PINK, COLOR_SURFACE,
+    COLOR_SURFACE_BORDER,
 };
 use super::widgets::{bar_frame, card_frame};
 use super::App;
@@ -15,7 +17,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.heading("Brush Converter");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Open file…").clicked() {
+                        if open_button(ui).clicked() {
                             self.open_file_dialog(ctx);
                         }
                     });
@@ -138,7 +140,7 @@ impl App {
                                 ui.add_space(4.0);
                                 ui.colored_label(COLOR_MUTED_TEXT, "or");
                                 ui.add_space(8.0);
-                                if ui.button("Open file…").clicked() {
+                                if open_button(ui).clicked() {
                                     self.open_file_dialog(ctx);
                                 }
                             });
@@ -146,4 +148,9 @@ impl App {
                 }
             });
     }
+}
+
+fn open_button(ui: &mut egui::Ui) -> egui::Response {
+    let size = egui::vec2(112.0, 36.0);
+    clay_button(ui, "Open file…", PINK, COLOR_ON_PINK, size, 14.0)
 }
