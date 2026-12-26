@@ -1,11 +1,13 @@
 use eframe::egui;
 
-pub const COLOR_BG: egui::Color32 = egui::Color32::from_rgb(0x17, 0x18, 0x1C);
-pub const COLOR_SURFACE: egui::Color32 = egui::Color32::from_rgb(0x21, 0x23, 0x28);
-pub const COLOR_SURFACE_BORDER: egui::Color32 = egui::Color32::from_rgb(0x33, 0x36, 0x3D);
-pub const COLOR_ACCENT: egui::Color32 = egui::Color32::from_rgb(0x5B, 0x8D, 0xEF);
-pub const COLOR_MUTED_TEXT: egui::Color32 = egui::Color32::from_rgb(0x9A, 0x9E, 0xA6);
-pub const COLOR_ERROR_BG: egui::Color32 = egui::Color32::from_rgb(0x3A, 0x1E, 0x1E);
+pub const COLOR_BG: egui::Color32 = egui::Color32::from_rgb(0xA9, 0xD8, 0xF0);
+pub const COLOR_SURFACE: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xF8, 0xEC);
+pub const COLOR_SURFACE_BORDER: egui::Color32 = egui::Color32::from_rgb(0xE2, 0xCF, 0xAE);
+pub const COLOR_ACCENT: egui::Color32 = egui::Color32::from_rgb(0x5A, 0xA6, 0xD6);
+pub const COLOR_MUTED_TEXT: egui::Color32 = egui::Color32::from_rgb(0x6E, 0x5F, 0x51);
+pub const COLOR_INK: egui::Color32 = egui::Color32::from_rgb(0x4B, 0x3F, 0x36);
+pub const COLOR_ERROR_TEXT: egui::Color32 = egui::Color32::from_rgb(0x7A, 0x2C, 0x36);
+pub const COLOR_ERROR_BG: egui::Color32 = egui::Color32::from_rgb(0xFD, 0xE6, 0xE6);
 
 /// Heavier weight of the body font, for buttons, chips and values.
 pub fn bold(size: f32) -> egui::FontId {
@@ -50,18 +52,20 @@ fn install_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
-/// Applies the app's dark theme, spacing, and typography. Call once at startup.
+/// Applies the app's pastel theme, spacing, and typography. Call once at startup.
 pub fn apply_style(ctx: &egui::Context) {
     install_fonts(ctx);
 
     let mut style = (*ctx.style()).clone();
 
-    let mut visuals = egui::Visuals::dark();
+    let mut visuals = egui::Visuals::light();
     visuals.panel_fill = COLOR_BG;
     visuals.window_fill = COLOR_BG;
     visuals.extreme_bg_color = COLOR_SURFACE;
     visuals.faint_bg_color = COLOR_SURFACE;
     visuals.selection.bg_fill = COLOR_ACCENT;
+    visuals.override_text_color = Some(COLOR_INK);
+    visuals.error_fg_color = COLOR_ERROR_TEXT;
     visuals.hyperlink_color = COLOR_ACCENT;
     visuals.widgets.inactive.rounding = egui::Rounding::same(6.0);
     visuals.widgets.hovered.rounding = egui::Rounding::same(6.0);
