@@ -156,7 +156,7 @@ pub fn import(bytes: &[u8]) -> Result<BrushSet> {
         brushes.push(brush_from_preset(preset, &samp_entries)?);
     }
 
-    Ok(BrushSet { brushes })
+    Ok(BrushSet::new(brushes))
 }
 
 fn brush_from_preset(preset: &DescObject, samp_entries: &[samp::SampEntry]) -> Result<IntermediateBrush> {

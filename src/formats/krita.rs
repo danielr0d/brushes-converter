@@ -75,7 +75,7 @@ const MIMETYPE: &str = "application/x-krita-resourcebundle";
 pub fn import(bytes: &[u8]) -> Result<BrushSet> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         let brush = import_standalone_kpp(bytes)?;
-        return Ok(BrushSet { brushes: vec![brush] });
+        return Ok(BrushSet::new(vec![brush]));
     }
     import_bundle(bytes)
 }
@@ -128,7 +128,7 @@ fn import_bundle(bytes: &[u8]) -> Result<BrushSet> {
             "no importable (raster) presets found in Krita bundle".into(),
         ));
     }
-    Ok(BrushSet { brushes })
+    Ok(BrushSet::new(brushes))
 }
 
 /// Reads a bare `.kpp` PNG with no surrounding bundle. Its own raster is the
@@ -599,7 +599,7 @@ mod tests {
 
     #[test]
     fn writes_bundle_scaffolding_and_a_preset_per_brush() {
-        let brush_set = BrushSet { brushes: vec![brush("Round Marker"), brush("Round Marker")] };
+        let brush_set = BrushSet::new(vec![brush("Round Marker"), brush("Round Marker")]);
         let bytes = export_bytes(&brush_set).unwrap();
 
         let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
@@ -643,7 +643,7 @@ mod tests {
     fn round_trips_through_our_own_writer_and_reader() {
         let mut b = brush("caf\u{00e9} Marker");
         b.angle_deg = 30.0;
-        let brush_set = BrushSet { brushes: vec![b, brush("Round Marker")] };
+        let brush_set = BrushSet::new(vec![b, brush("Round Marker")]);
 
         let bytes = export_bytes(&brush_set).unwrap();
         let reimported = import(&bytes).unwrap();
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn import_falls_back_to_the_kpp_thumbnail_when_standalone() {
-        let brush_set = BrushSet { brushes: vec![brush("Solo")] };
+        let brush_set = BrushSet::new(vec![brush("Solo")]);
         let bytes = export_bytes(&brush_set).unwrap();
         let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
         let mut kpp_bytes = Vec::new();
@@ -677,7 +677,7 @@ mod tests {
 
     #[test]
     fn skips_non_raster_presets_but_keeps_raster_ones() {
-        let brush_set = BrushSet { brushes: vec![brush("Raster One")] };
+        let brush_set = BrushSet::new(vec![brush("Raster One")]);
         let bytes = export_bytes(&brush_set).unwrap();
         let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
 

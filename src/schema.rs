@@ -1,6 +1,10 @@
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
+/// Key in [`IntermediateBrush::extra`] naming the built-in shape that the tip
+/// stands in for, when the source file didn't include the real one.
+pub const STAND_IN_TIP: &str = "standInTipFor";
+
 /// A raster image kept as straight (non-premultiplied) RGBA8, used both for
 /// GUI previews and as the source data for tip/grain rasters.
 #[derive(Clone, Serialize, Deserialize)]
@@ -64,12 +68,43 @@ impl RasterImage {
         out
     }
 
+    /// This image's mask multiplied by `pattern`'s, stretched to cover it.
+    fn masked_by(&self, pattern: &RasterImage) -> RasterImage {
+        let pattern_mask = pattern.to_alpha_mask();
+        let mut mask = self.to_alpha_mask();
+        for (i, value) in mask.iter_mut().enumerate() {
+            let (x, y) = (i as u32 % self.width, i as u32 / self.width);
+            let (px, py) = (x * pattern.width / self.width, y * pattern.height / self.height);
+            let coverage = pattern_mask[(py * pattern.width + px) as usize];
+            *value = (*value as u32 * coverage as u32 / 255) as u8;
+        }
+        RasterImage::from_alpha_mask(self.width, self.height, &mask)
+    }
+
     pub fn from_alpha_mask(width: u32, height: u32, mask: &[u8]) -> Self {
         let mut rgba = Vec::with_capacity(mask.len() * 4);
         for &v in mask {
             rgba.extend_from_slice(&[255, 255, 255, v]);
         }
         RasterImage { width, height, rgba }
+    }
+}
+
+impl IntermediateBrush {
+    /// Preview for the GUI (see [`RasterImage::to_preview`]). When the tip is
+    /// only a stand-in for a shape built into Procreate, the pattern is what
+    /// tells brushes apart, so it is shown inside the tip.
+    pub fn to_preview(&self, ink: egui::Color32, max_side: u32) -> egui::ColorImage {
+        match &self.grain {
+            Some(grain) if self.has_stand_in_tip() => {
+                self.tip.masked_by(grain).to_preview(ink, max_side)
+            }
+            _ => self.tip.to_preview(ink, max_side),
+        }
+    }
+
+    fn has_stand_in_tip(&self) -> bool {
+        self.extra.contains_key(STAND_IN_TIP)
     }
 }
 
@@ -128,6 +163,18 @@ pub struct IntermediateBrush {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct BrushSet {
     pub brushes: Vec<IntermediateBrush>,
+    /// What the importer had to approximate or leave out, for the user.
+    #[serde(default)]
+    pub warnings: Vec<String>,
+}
+
+impl BrushSet {
+    pub fn new(brushes: Vec<IntermediateBrush>) -> Self {
+        BrushSet {
+            brushes,
+            warnings: Vec::new(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -167,6 +214,13 @@ mod tests {
         let preview = RasterImage::from_alpha_mask(10, 10, &mask).to_preview(INK, 64);
         assert_eq!(preview.size, [2, 1]);
         assert_eq!(preview.pixels, vec![INK, INK]);
+    }
+
+    #[test]
+    fn masking_keeps_ink_only_where_both_have_it() {
+        let tip = RasterImage::from_alpha_mask(4, 1, &[255, 255, 255, 0]);
+        let pattern = RasterImage::from_alpha_mask(2, 1, &[0, 255]);
+        assert_eq!(tip.masked_by(&pattern).to_alpha_mask(), [0, 0, 255, 0]);
     }
 
     #[test]

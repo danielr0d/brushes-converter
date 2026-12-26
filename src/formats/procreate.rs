@@ -6,10 +6,15 @@
 //! one such group per brush, each under a `<UUID>/` directory. `Brush.archive`
 //! is an NSKeyedArchiver-encoded binary plist (see `crate::nskeyed`) holding
 //! ~170 flat scalar dynamics keys plus a `name` string.
+//!
+//! A brush using a shape that ships with Procreate has no `Shape.png`, only
+//! the shape's file name in `bundledShapePath`; `procreate_shapes` redraws the
+//! ones it can and the rest are skipped with a warning.
 
 use crate::error::{ConverterError, Result};
 use crate::nskeyed::{self, ValueExt};
-use crate::schema::{BrushSet, IntermediateBrush, RasterImage};
+use crate::formats::procreate_shapes::built_in_shape;
+use crate::schema::{BrushSet, IntermediateBrush, RasterImage, STAND_IN_TIP};
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
@@ -51,42 +56,80 @@ pub fn import(bytes: &[u8]) -> Result<BrushSet> {
     }
 
     let mut brushes = Vec::new();
-    for dir in order {
-        let files = &groups[&dir];
+    let mut redrawn = 0;
+    let mut skipped = Vec::new();
+    for dir in &order {
+        let files = &groups[dir];
         let Some(archive_idx) = files.archive else {
             continue; // not a brush group (e.g. a top-level QuickLook/ folder)
         };
-        let mut archive_bytes = Vec::new();
-        zip.by_index(archive_idx)?.read_to_end(&mut archive_bytes)?;
+        // Folders inside a brush's own hold its "reset to default" copy
+        // (`Reset/`) or the second half of a dual brush, not more brushes.
+        let nested = dir.match_indices('/').map(|(i, _)| &dir[..i]).chain(
+            (!dir.is_empty()).then_some(""),
+        );
+        if nested
+            .into_iter()
+            .any(|parent| groups.get(parent).is_some_and(|g| g.archive.is_some()))
+        {
+            continue;
+        }
 
-        let Some(shape_idx) = files.shape else {
-            return Err(ConverterError::Malformed(format!(
-                "brush group '{dir}' has Brush.archive but no Shape.png"
-            )));
-        };
-        let mut shape_bytes = Vec::new();
-        zip.by_index(shape_idx)?.read_to_end(&mut shape_bytes)?;
-        let tip = decode_png(&shape_bytes)?;
-
-        let grain = match files.grain {
-            Some(idx) => {
-                let mut grain_bytes = Vec::new();
-                zip.by_index(idx)?.read_to_end(&mut grain_bytes)?;
-                Some(decode_png(&grain_bytes)?)
+        let root = nskeyed::decode_root(&read_entry(&mut zip, archive_idx)?)?;
+        let mut stand_in = None;
+        let tip = match files.shape {
+            Some(idx) => decode_png(&read_entry(&mut zip, idx)?)?,
+            None => {
+                let shape = root.field_str("bundledShapePath").unwrap_or_default();
+                let Some(tip) = built_in_shape(shape) else {
+                    skipped.push(root.field_str("name").unwrap_or("Untitled Brush").to_string());
+                    continue;
+                };
+                stand_in = Some(shape.to_string());
+                redrawn += 1;
+                tip
             }
+        };
+        let grain = match files.grain {
+            Some(idx) => Some(decode_png(&read_entry(&mut zip, idx)?)?),
             None => None,
         };
 
-        brushes.push(brush_from_archive(&archive_bytes, tip, grain)?);
+        let mut brush = brush_from_archive(&root, tip, grain);
+        if let Some(shape) = stand_in {
+            brush.extra.insert(STAND_IN_TIP.to_string(), shape.into());
+        }
+        brushes.push(brush);
     }
 
     if brushes.is_empty() {
-        return Err(ConverterError::Malformed(
-            "no Brush.archive found in Procreate file".into(),
-        ));
+        return Err(ConverterError::Malformed(if skipped.is_empty() {
+            "no Brush.archive found in Procreate file".into()
+        } else {
+            "its brushes use shapes that only exist inside Procreate, not in the file".into()
+        }));
     }
 
-    Ok(BrushSet { brushes })
+    let mut brush_set = BrushSet::new(brushes);
+    if redrawn > 0 {
+        brush_set.warnings.push(format!(
+            "{redrawn} of {} use a shape built into Procreate, redrawn here as a close match.",
+            brush_set.brushes.len()
+        ));
+    }
+    if !skipped.is_empty() {
+        brush_set.warnings.push(format!(
+            "Left out, because their shape only exists inside Procreate: {}.",
+            skipped.join(", ")
+        ));
+    }
+    Ok(brush_set)
+}
+
+fn read_entry(zip: &mut zip::ZipArchive<Cursor<&[u8]>>, index: usize) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    zip.by_index(index)?.read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// Writes `brush_set` as a `.brushset` archive: one `<UUID>/` directory per
@@ -125,6 +168,7 @@ pub fn export_bytes(brush_set: &BrushSet) -> Result<Vec<u8>> {
 
 fn archive_bytes(brush: &IntermediateBrush) -> Result<Vec<u8>> {
     let mut fields = brush.extra.clone();
+    fields.remove(STAND_IN_TIP); // ours, not Procreate's
 
     let carry_forward = |fields: &serde_json::Map<String, serde_json::Value>,
                           key: &str,
@@ -170,12 +214,10 @@ fn decode_png(bytes: &[u8]) -> Result<RasterImage> {
 }
 
 fn brush_from_archive(
-    archive_bytes: &[u8],
+    root: &plist::Value,
     tip: RasterImage,
     grain: Option<RasterImage>,
-) -> Result<IntermediateBrush> {
-    let root = nskeyed::decode_root(archive_bytes)?;
-
+) -> IntermediateBrush {
     let name = root
         .field_str("name")
         .unwrap_or("Untitled Brush")
@@ -187,9 +229,9 @@ fn brush_from_archive(
     let pressure_size = root.field_f64("dynamicsPressureSize").unwrap_or(0.0);
     let pressure_opacity = root.field_f64("dynamicsPressureOpacity").unwrap_or(0.0);
 
-    let extra = nskeyed::to_json_object(&root);
+    let extra = nskeyed::to_json_object(root);
 
-    Ok(IntermediateBrush {
+    IntermediateBrush {
         name,
         diameter_px: tip.width as f32,
         tip,
@@ -203,5 +245,87 @@ fn brush_from_archive(
         pressure_sensitive_size: pressure_size > 0.0,
         pressure_sensitive_opacity: pressure_opacity > 0.0,
         extra,
-    })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn archive(name: &str, shape: Option<&str>) -> Vec<u8> {
+        let mut fields = serde_json::Map::new();
+        fields.insert("name".into(), name.into());
+        if let Some(shape) = shape {
+            fields.insert("bundledShapePath".into(), shape.into());
+        }
+        nskeyed::encode_root(&fields).unwrap()
+    }
+
+    fn png() -> Vec<u8> {
+        encode_png(&RasterImage { width: 2, height: 2, rgba: vec![255; 16] }).unwrap()
+    }
+
+    fn zip_of(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+        let mut buf = Vec::new();
+        let mut zip = ZipWriter::new(Cursor::new(&mut buf));
+        for (name, bytes) in files {
+            zip.start_file(*name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap();
+        buf
+    }
+
+    fn names(set: &BrushSet) -> Vec<&str> {
+        set.brushes.iter().map(|b| b.name.as_str()).collect()
+    }
+
+    #[test]
+    fn redraws_built_in_shapes_and_skips_the_ones_it_cannot() {
+        let set = import(&zip_of(&[
+            ("A/Brush.archive", archive("Hearts", Some("Brush-Preset-Hard.png"))),
+            ("A/Grain.png", png()),
+            ("B/Brush.archive", archive("Stamp", Some("Acrylic-Stamp-6.jpg"))),
+            ("C/Brush.archive", archive("Star", None)),
+            ("C/Shape.png", png()),
+        ]))
+        .unwrap();
+
+        assert_eq!(names(&set), ["Hearts", "Star"]);
+        assert!(set.brushes[0].grain.is_some());
+        assert!(set.brushes[0].extra.contains_key(STAND_IN_TIP));
+        assert!(!set.brushes[1].extra.contains_key(STAND_IN_TIP));
+        assert_eq!(set.warnings.len(), 2);
+        assert!(set.warnings[0].starts_with("1 of 2"));
+        assert!(set.warnings[1].contains("Stamp"));
+    }
+
+    #[test]
+    fn folders_inside_a_brush_are_not_brushes() {
+        let set = import(&zip_of(&[
+            ("A/Reset/Brush.archive", archive("Old", None)),
+            ("A/Reset/Shape.png", png()),
+            ("A/Brush.archive", archive("Current", None)),
+            ("A/Shape.png", png()),
+        ]))
+        .unwrap();
+        assert_eq!(names(&set), ["Current"]);
+
+        let single = import(&zip_of(&[
+            ("Reset/Brush.archive", archive("Old", None)),
+            ("Brush.archive", archive("Current", None)),
+            ("Shape.png", png()),
+        ]))
+        .unwrap();
+        assert_eq!(names(&single), ["Current"]);
+    }
+
+    #[test]
+    fn explains_when_no_brush_can_be_redrawn() {
+        let bytes = zip_of(&[("Brush.archive", archive("Stamp", Some("Acrylic-Stamp-6.jpg")))]);
+        let Err(err) = import(&bytes) else {
+            panic!("expected an error");
+        };
+        assert!(err.to_string().contains("only exist inside Procreate"));
+    }
 }

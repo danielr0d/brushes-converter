@@ -3,6 +3,7 @@ pub mod csp;
 pub mod folder;
 pub mod krita;
 pub mod procreate;
+mod procreate_shapes;
 
 use crate::error::{ConverterError, Result};
 use crate::schema::BrushSet;

@@ -60,7 +60,7 @@ pub fn import(path: &Path) -> Result<BrushSet> {
         extra: serde_json::Map::new(),
     };
 
-    Ok(BrushSet { brushes: vec![brush] })
+    Ok(BrushSet::new(vec![brush]))
 }
 
 /// Best-effort: absent on any error (missing `Node` table, no non-empty

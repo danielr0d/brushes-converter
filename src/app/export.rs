@@ -81,7 +81,7 @@ impl App {
         if brushes.is_empty() {
             None
         } else {
-            Some(BrushSet { brushes })
+            Some(BrushSet::new(brushes))
         }
     }
 

@@ -113,7 +113,7 @@ mod tests {
 
     #[test]
     fn writes_tip_grain_and_settings_per_brush() {
-        let brush_set = BrushSet { brushes: vec![brush("Round Marker", true), brush("Flat/Weird*Name", false)] };
+        let brush_set = BrushSet::new(vec![brush("Round Marker", true), brush("Flat/Weird*Name", false)]);
         let dir = tempfile::tempdir().unwrap();
 
         export(&brush_set, dir.path()).unwrap();
@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn disambiguates_duplicate_names() {
-        let brush_set = BrushSet { brushes: vec![brush("Dup", false), brush("Dup", false)] };
+        let brush_set = BrushSet::new(vec![brush("Dup", false), brush("Dup", false)]);
         let dir = tempfile::tempdir().unwrap();
 
         export(&brush_set, dir.path()).unwrap();

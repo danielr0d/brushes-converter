@@ -81,7 +81,7 @@ impl App {
                     .map(|(i, brush)| {
                         ctx.load_texture(
                             format!("brush-tip-{i}"),
-                            brush.tip.to_preview(theme::COLOR_INK, PREVIEW_SIZE),
+                            brush.to_preview(theme::COLOR_INK, PREVIEW_SIZE),
                             egui::TextureOptions::LINEAR,
                         )
                     })
