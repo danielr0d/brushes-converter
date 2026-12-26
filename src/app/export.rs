@@ -1,6 +1,8 @@
 use super::App;
+use crate::error::Result;
 use crate::formats::{abr, folder, krita, procreate};
 use crate::schema::BrushSet;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportFormat {
@@ -24,6 +26,37 @@ impl ExportFormat {
             ExportFormat::Brushset => "Procreate (.brushset)",
             ExportFormat::KritaBundle => "Krita bundle (.bundle)",
             ExportFormat::Folder => "Folder (PNG + settings.json)",
+        }
+    }
+
+    /// File extension, or `None` when the export target is a directory.
+    pub fn extension(self) -> Option<&'static str> {
+        match self {
+            ExportFormat::Abr => Some("abr"),
+            ExportFormat::Brushset => Some("brushset"),
+            ExportFormat::KritaBundle => Some("bundle"),
+            ExportFormat::Folder => None,
+        }
+    }
+
+    fn pick_destination(self) -> Option<PathBuf> {
+        match self.extension() {
+            Some(ext) => rfd::FileDialog::new()
+                .set_file_name(format!("export.{ext}"))
+                .add_filter(self.label(), &[ext])
+                .save_file(),
+            None => rfd::FileDialog::new()
+                .set_title("Choose export folder")
+                .pick_folder(),
+        }
+    }
+
+    fn write(self, brush_set: &BrushSet, path: &Path) -> Result<()> {
+        match self {
+            ExportFormat::Abr => abr::export(brush_set, path),
+            ExportFormat::Brushset => procreate::export(brush_set, path),
+            ExportFormat::KritaBundle => krita::export(brush_set, path),
+            ExportFormat::Folder => folder::export(brush_set, path),
         }
     }
 }
@@ -51,95 +84,28 @@ impl App {
         }
     }
 
-    fn export_as_abr(&mut self) {
-        let Some(brush_set) = self.build_export_set() else {
-            self.error = Some("Select at least one brush to export".to_string());
-            return;
-        };
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name("export.abr")
-            .add_filter("Photoshop Brush", &["abr"])
-            .save_file()
-        else {
-            return;
-        };
-        match abr::export(&brush_set, &path) {
-            Ok(()) => {
-                self.status = format!("Exported to {}", path.display());
-                self.error = None;
-            }
-            Err(err) => self.error = Some(err.to_string()),
-        }
-    }
-
-    fn export_as_brushset(&mut self) {
-        let Some(brush_set) = self.build_export_set() else {
-            self.error = Some("Select at least one brush to export".to_string());
-            return;
-        };
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name("export.brushset")
-            .add_filter("Procreate Brushset", &["brushset"])
-            .save_file()
-        else {
-            return;
-        };
-        match procreate::export(&brush_set, &path) {
-            Ok(()) => {
-                self.status = format!("Exported to {}", path.display());
-                self.error = None;
-            }
-            Err(err) => self.error = Some(err.to_string()),
-        }
-    }
-
-    fn export_as_krita_bundle(&mut self) {
-        let Some(brush_set) = self.build_export_set() else {
-            self.error = Some("Select at least one brush to export".to_string());
-            return;
-        };
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name("export.bundle")
-            .add_filter("Krita Resource Bundle", &["bundle"])
-            .save_file()
-        else {
-            return;
-        };
-        match krita::export(&brush_set, &path) {
-            Ok(()) => {
-                self.status = format!("Exported to {}", path.display());
-                self.error = None;
-            }
-            Err(err) => self.error = Some(err.to_string()),
-        }
-    }
-
-    fn export_as_folder(&mut self) {
-        let Some(brush_set) = self.build_export_set() else {
-            self.error = Some("Select at least one brush to export".to_string());
-            return;
-        };
-        let Some(dir) = rfd::FileDialog::new()
-            .set_title("Choose export folder")
-            .pick_folder()
-        else {
-            return;
-        };
-        match folder::export(&brush_set, &dir) {
-            Ok(()) => {
-                self.status = format!("Exported to {}", dir.display());
-                self.error = None;
-            }
-            Err(err) => self.error = Some(err.to_string()),
-        }
-    }
-
+    /// Asks where to save, then exports the checked brushes there.
     pub(super) fn export_selected(&mut self) {
-        match self.export_format {
-            ExportFormat::Abr => self.export_as_abr(),
-            ExportFormat::Brushset => self.export_as_brushset(),
-            ExportFormat::KritaBundle => self.export_as_krita_bundle(),
-            ExportFormat::Folder => self.export_as_folder(),
+        if self.selected_count() == 0 {
+            self.error = Some("Select at least one brush to export".to_string());
+            return;
+        }
+        if let Some(path) = self.export_format.pick_destination() {
+            self.export_to(&path);
+        }
+    }
+
+    /// Exports the checked brushes to `path` in the current format.
+    pub fn export_to(&mut self, path: &Path) {
+        let Some(brush_set) = self.build_export_set() else {
+            return;
+        };
+        match self.export_format.write(&brush_set, path) {
+            Ok(()) => {
+                self.status = format!("Exported to {}", path.display());
+                self.error = None;
+            }
+            Err(err) => self.error = Some(err.to_string()),
         }
     }
 }
