@@ -17,6 +17,18 @@ pub enum Format {
     Csp,
 }
 
+impl Format {
+    /// Name of the app the format belongs to.
+    pub fn app_name(self) -> &'static str {
+        match self {
+            Format::Procreate => "Procreate",
+            Format::Abr => "Photoshop",
+            Format::Krita => "Krita",
+            Format::Csp => "Clip Studio",
+        }
+    }
+}
+
 pub fn detect(path: &Path) -> Option<Format> {
     let ext = path.extension()?.to_string_lossy().to_lowercase();
     match ext.as_str() {

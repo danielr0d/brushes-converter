@@ -7,17 +7,24 @@ mod widgets;
 
 pub use theme::apply_style;
 
-use crate::formats;
+use crate::formats::{self, Format};
 use crate::schema::BrushSet;
 use eframe::egui;
 use export::ExportFormat;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Longest side of the brush preview textures, in pixels.
 const PREVIEW_SIZE: u32 = 160;
 
+/// Where the loaded brushes came from.
+struct Source {
+    file_name: String,
+    format: Option<Format>,
+}
+
 pub struct App {
     brush_set: Option<BrushSet>,
+    source: Option<Source>,
     textures: Vec<egui::TextureHandle>,
     selected: Vec<bool>,
     status: String,
@@ -29,6 +36,7 @@ impl Default for App {
     fn default() -> Self {
         App {
             brush_set: None,
+            source: None,
             textures: Vec::new(),
             selected: Vec::new(),
             status: "Drop a brush file here, or click \"Open file…\"".to_string(),
@@ -36,6 +44,13 @@ impl Default for App {
             export_format: ExportFormat::Abr,
         }
     }
+}
+
+fn display_name(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
+        .into_owned()
 }
 
 impl App {
@@ -59,6 +74,10 @@ impl App {
                     brush_set.brushes.len(),
                     path.display()
                 );
+                self.source = Some(Source {
+                    file_name: display_name(&path),
+                    format: formats::detect(&path),
+                });
                 self.selected = vec![true; brush_set.brushes.len()];
                 self.error = None;
                 self.brush_set = Some(brush_set);

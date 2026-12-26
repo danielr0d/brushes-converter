@@ -1,31 +1,17 @@
-use super::clay::{clay_button, PINK};
-use super::export::ExportFormat;
-use super::theme::{
+mod header;
+
+use crate::app::clay::{clay_button, PINK};
+use crate::app::export::ExportFormat;
+use crate::app::theme::{
     COLOR_ACCENT, COLOR_BG, COLOR_ERROR_BG, COLOR_MUTED_TEXT, COLOR_ON_PINK, COLOR_SURFACE,
     COLOR_SURFACE_BORDER,
 };
-use super::widgets::{bar_frame, card_frame};
-use super::App;
+use crate::app::widgets::{bar_frame, card_frame};
+use crate::app::App;
 use eframe::egui;
 
 impl App {
-    pub(super) fn header(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::top("header")
-            .exact_height(56.0)
-            .frame(bar_frame())
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.heading("Brush Converter");
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if open_button(ui).clicked() {
-                            self.open_file_dialog(ctx);
-                        }
-                    });
-                });
-            });
-    }
-
-    pub(super) fn export_bar(&mut self, ctx: &egui::Context) {
+    pub(in crate::app) fn export_bar(&mut self, ctx: &egui::Context) {
         if let Some(brush_set) = &self.brush_set {
             let total = brush_set.brushes.len();
             let selected_count = self.selected_count();
@@ -65,7 +51,7 @@ impl App {
         }
     }
 
-    pub(super) fn content(&mut self, ctx: &egui::Context) {
+    pub(in crate::app) fn content(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::none()
