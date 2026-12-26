@@ -13,6 +13,9 @@ use eframe::egui;
 use export::ExportFormat;
 use std::path::PathBuf;
 
+/// Longest side of the brush preview textures, in pixels.
+const PREVIEW_SIZE: u32 = 160;
+
 pub struct App {
     brush_set: Option<BrushSet>,
     textures: Vec<egui::TextureHandle>,
@@ -46,7 +49,7 @@ impl App {
                     .map(|(i, brush)| {
                         ctx.load_texture(
                             format!("brush-tip-{i}"),
-                            brush.tip.to_color_image(),
+                            brush.tip.to_preview(theme::COLOR_INK, PREVIEW_SIZE),
                             egui::TextureOptions::LINEAR,
                         )
                     })

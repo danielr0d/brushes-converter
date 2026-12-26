@@ -11,11 +11,38 @@ pub struct RasterImage {
 }
 
 impl RasterImage {
-    pub fn to_color_image(&self) -> egui::ColorImage {
-        egui::ColorImage::from_rgba_unmultiplied(
-            [self.width as usize, self.height as usize],
-            &self.rgba,
-        )
+    /// Preview for the GUI: the stamp's mask painted in `ink`, cropped to its
+    /// painted area, scaled down to fit `max_side`, and with its contrast
+    /// stretched so the densest pixel is solid. Drawing the raw raster instead
+    /// would hide the many tips that are white on transparency, thin or faint
+    /// against a light background.
+    pub fn to_preview(&self, ink: egui::Color32, max_side: u32) -> egui::ColorImage {
+        let empty = || egui::ColorImage::new([1, 1], egui::Color32::TRANSPARENT);
+        let Some(mask) = image::GrayImage::from_raw(self.width, self.height, self.to_alpha_mask())
+        else {
+            return empty();
+        };
+        let Some((x, y, width, height)) = painted_area(&mask) else {
+            return empty();
+        };
+
+        let mut preview = image::imageops::crop_imm(&mask, x, y, width, height).to_image();
+        let longest = width.max(height);
+        if longest > max_side {
+            let scaled = |side: u32| (side * max_side / longest).max(1);
+            preview = image::imageops::thumbnail(&preview, scaled(width), scaled(height));
+        }
+
+        let peak = preview.pixels().map(|p| p[0]).max().unwrap_or(0).max(1) as f32;
+        // A gamma below 1 darkens what shrinking a thin stroke washed out.
+        let strengthen = |v: u8| ((v as f32 / peak).powf(0.6) * 255.0).round() as u8;
+        let [r, g, b, _] = ink.to_array();
+        let rgba: Vec<u8> = preview
+            .pixels()
+            .flat_map(|p| [r, g, b, strengthen(p[0])])
+            .collect();
+        let size = [preview.width() as usize, preview.height() as usize];
+        egui::ColorImage::from_rgba_unmultiplied(size, &rgba)
     }
 
     /// Single-channel 8-bit buffer, one byte per pixel, row-major, suitable
@@ -44,6 +71,22 @@ impl RasterImage {
         }
         RasterImage { width, height, rgba }
     }
+}
+
+/// Bounds of the visible part of a mask as (x, y, width, height), or `None`
+/// if it is blank.
+fn painted_area(mask: &image::GrayImage) -> Option<(u32, u32, u32, u32)> {
+    const VISIBLE: u8 = 4;
+    let (mut left, mut top, mut right, mut bottom) = (u32::MAX, u32::MAX, 0, 0);
+    for (x, y, pixel) in mask.enumerate_pixels() {
+        if pixel[0] >= VISIBLE {
+            left = left.min(x);
+            top = top.min(y);
+            right = right.max(x);
+            bottom = bottom.max(y);
+        }
+    }
+    (left <= right).then(|| (left, top, right - left + 1, bottom - top + 1))
 }
 
 /// Format-neutral representation of a single brush preset. Every importer
@@ -85,4 +128,50 @@ pub struct IntermediateBrush {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct BrushSet {
     pub brushes: Vec<IntermediateBrush>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const INK: egui::Color32 = egui::Color32::from_rgb(0x4B, 0x3F, 0x36);
+
+    #[test]
+    fn preview_paints_white_on_transparent_tips_in_ink() {
+        let tip = RasterImage::from_alpha_mask(3, 1, &[255, 0, 255]);
+        let preview = tip.to_preview(INK, 64);
+        assert_eq!(preview.pixels, vec![INK, egui::Color32::TRANSPARENT, INK]);
+    }
+
+    #[test]
+    fn preview_uses_luminance_for_opaque_tips() {
+        let tip = RasterImage {
+            width: 3,
+            height: 1,
+            rgba: [[255; 4], [0, 0, 0, 255], [255; 4]].concat(),
+        };
+        let preview = tip.to_preview(INK, 64);
+        assert_eq!(preview.pixels, vec![INK, egui::Color32::TRANSPARENT, INK]);
+    }
+
+    #[test]
+    fn preview_shrinks_large_tips_keeping_proportions() {
+        let tip = RasterImage::from_alpha_mask(400, 100, &[255; 400 * 100]);
+        assert_eq!(tip.to_preview(INK, 200).size, [200, 50]);
+    }
+
+    #[test]
+    fn preview_crops_and_strengthens_faint_tips() {
+        let mut mask = [0; 10 * 10];
+        mask[44..46].fill(40);
+        let preview = RasterImage::from_alpha_mask(10, 10, &mask).to_preview(INK, 64);
+        assert_eq!(preview.size, [2, 1]);
+        assert_eq!(preview.pixels, vec![INK, INK]);
+    }
+
+    #[test]
+    fn preview_of_a_blank_tip_is_transparent() {
+        let preview = RasterImage::from_alpha_mask(8, 8, &[0; 64]).to_preview(INK, 64);
+        assert_eq!(preview.pixels, vec![egui::Color32::TRANSPARENT]);
+    }
 }
