@@ -20,12 +20,13 @@ impl ExportFormat {
         ExportFormat::Folder,
     ];
 
+    /// Name of the app (or kind of output) the format is for.
     pub fn label(self) -> &'static str {
         match self {
-            ExportFormat::Abr => "Photoshop (.abr)",
-            ExportFormat::Brushset => "Procreate (.brushset)",
-            ExportFormat::KritaBundle => "Krita bundle (.bundle)",
-            ExportFormat::Folder => "Folder (PNG + settings.json)",
+            ExportFormat::Abr => "Photoshop",
+            ExportFormat::Brushset => "Procreate",
+            ExportFormat::KritaBundle => "Krita",
+            ExportFormat::Folder => "PNG folder",
         }
     }
 
@@ -39,10 +40,10 @@ impl ExportFormat {
         }
     }
 
-    fn pick_destination(self) -> Option<PathBuf> {
+    fn pick_destination(self, stem: &str) -> Option<PathBuf> {
         match self.extension() {
             Some(ext) => rfd::FileDialog::new()
-                .set_file_name(format!("export.{ext}"))
+                .set_file_name(format!("{stem}.{ext}"))
                 .add_filter(self.label(), &[ext])
                 .save_file(),
             None => rfd::FileDialog::new()
@@ -86,11 +87,12 @@ impl App {
 
     /// Asks where to save, then exports the checked brushes there.
     pub(super) fn export_selected(&mut self) {
-        if self.selected_count() == 0 {
-            self.error = Some("Select at least one brush to export".to_string());
-            return;
-        }
-        if let Some(path) = self.export_format.pick_destination() {
+        let stem = self
+            .source
+            .as_ref()
+            .and_then(|source| Path::new(&source.file_name).file_stem())
+            .map_or("export".into(), |stem| stem.to_string_lossy().into_owned());
+        if let Some(path) = self.export_format.pick_destination(&stem) {
             self.export_to(&path);
         }
     }

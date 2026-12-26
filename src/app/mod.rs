@@ -3,7 +3,6 @@ mod decor;
 mod export;
 mod theme;
 mod views;
-mod widgets;
 
 pub use theme::apply_style;
 
