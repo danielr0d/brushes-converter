@@ -95,7 +95,20 @@ pub fn import(bytes: &[u8]) -> Result<BrushSet> {
             None => None,
         };
 
+        let inverted = |key, image| match root.field_bool(key) {
+            Some(true) => invert(image),
+            _ => image,
+        };
+        let tip = inverted("shapeInverted", tip);
+        let grain = grain.map(|grain| inverted("textureInverted", grain));
+
         let mut brush = brush_from_archive(&root, tip, grain);
+        // The images already have these applied.
+        for key in ["shapeInverted", "textureInverted"] {
+            if let Some(flag) = brush.extra.get_mut(key) {
+                *flag = false.into();
+            }
+        }
         if let Some(shape) = stand_in {
             brush.extra.insert(STAND_IN_TIP.to_string(), shape.into());
         }
@@ -124,6 +137,15 @@ pub fn import(bytes: &[u8]) -> Result<BrushSet> {
         ));
     }
     Ok(brush_set)
+}
+
+fn invert(mut image: RasterImage) -> RasterImage {
+    for pixel in image.rgba.chunks_exact_mut(4) {
+        for channel in &mut pixel[..3] {
+            *channel = 255 - *channel;
+        }
+    }
+    image
 }
 
 fn read_entry(zip: &mut zip::ZipArchive<Cursor<&[u8]>>, index: usize) -> Result<Vec<u8>> {
@@ -318,6 +340,26 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(names(&single), ["Current"]);
+    }
+
+    #[test]
+    fn applies_the_inverted_flags_once() {
+        let mut fields = serde_json::Map::new();
+        fields.insert("name".into(), "Pixel".into());
+        fields.insert("shapeInverted".into(), true.into());
+        fields.insert("textureInverted".into(), true.into());
+        let bytes = zip_of(&[
+            ("Brush.archive", nskeyed::encode_root(&fields).unwrap()),
+            ("Shape.png", png()),
+            ("Grain.png", png()),
+        ]);
+
+        let imported = import(&bytes).unwrap();
+        let again = import(&export_bytes(&imported).unwrap()).unwrap();
+        for set in [imported, again] {
+            assert_eq!(set.brushes[0].tip.rgba[..4], [0, 0, 0, 255]);
+            assert_eq!(set.brushes[0].grain.as_ref().unwrap().rgba[..4], [0, 0, 0, 255]);
+        }
     }
 
     #[test]
